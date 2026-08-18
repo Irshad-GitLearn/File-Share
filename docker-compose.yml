@@ -1,0 +1,11 @@
+# Example docker-compose.yml for coturn.
+# Put a strong random secret in turnserver.conf.
+services:
+  coturn:
+    image: coturn/coturn:latest
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./turnserver.conf:/etc/coturn/turnserver.conf:ro
+      - ./certs:/etc/letsencrypt:ro
+    command: ["-c","/etc/coturn/turnserver.conf"]
