@@ -4,74 +4,92 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#2563eb">
-<title>LAN File Share Web V4.2</title>
+<title>LAN File Share Web V4</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f7fb;color:#172033;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
 .wrap{max-width:1120px;margin:auto;padding:20px}.card{background:#fff;border:1px solid #dce3ed;border-radius:16px;padding:18px;margin:14px 0;box-shadow:0 5px 18px #0000000a}
 h1{margin:0}.muted{color:#667085}.row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
 input{padding:10px;border:1px solid #cbd5e1;border-radius:9px}input[type=text]{min-width:280px}
-button{padding:10px 14px;border:0;border-radius:9px;background:#2563eb;color:#fff;font-weight:650;cursor:pointer}
-button.secondary{background:#e8edf5;color:#172033}button:disabled{opacity:.45;cursor:not-allowed}
+button{padding:10px 14px;border:0;border-radius:9px;background:#2563eb;color:white;font-weight:650;cursor:pointer}
+button.secondary{background:#e8edf5;color:#172033}button.danger{background:#dc2626}button:disabled{opacity:.45;cursor:not-allowed}
 .badge{padding:5px 9px;border-radius:99px;background:#e7f6ed;color:#176b36;font-size:12px}.right{margin-left:auto}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.file,.item{border-top:1px solid #edf0f4;padding:11px 0}.file:first-child,.item:first-child{border-top:0}
-progress{width:100%;height:17px}.small{font-size:13px}.statusline{display:grid;grid-template-columns:1fr auto;gap:8px}
+progress{width:100%;height:17px}.small{font-size:13px}.mono{font-family:ui-monospace,monospace}
 #drop{border:2px dashed #94a3b8;border-radius:14px;padding:30px;text-align:center}#drop.over{border-color:#2563eb;background:#eff6ff}
 #log{background:#0f172a;color:#dbeafe;padding:12px;border-radius:10px;min-height:130px;white-space:pre-wrap;font:12px monospace}
-.share{background:#eff6ff;padding:12px;border-radius:10px;word-break:break-all}
+.statusline{display:grid;grid-template-columns:1fr auto;gap:8px}.item progress{margin-top:6px}
 @media(max-width:720px){.grid{grid-template-columns:1fr}.wrap{padding:10px}}
 </style>
 </head>
 <body>
 <div class="wrap">
-<div class="card"><div class="row"><div><h1>LAN File Share Web V4.2</h1><div class="muted">No installation • Internet P2P • TURN fallback</div></div><span id="status" class="badge right">Offline</span></div></div>
-
-<div class="card">
-<h3>Secure room</h3>
-<div class="row">
-<input id="room" type="text" placeholder="Room code (leave empty to generate)">
-<button id="create">Create room</button><button id="join" class="secondary">Join room</button>
-<button id="copy" class="secondary">Copy share link</button>
-</div>
-<div id="share" class="share small" style="margin-top:10px;display:none"></div>
-</div>
+<div class="card"><div class="row"><div><h1>LAN File Share Web V4</h1><div class="muted">No installation • P2P • disk-streaming • resumable sessions</div></div><span id="status" class="badge right">Offline</span></div></div>
 
 <div class="grid">
-<div class="card"><h3>Connection</h3>
-<div id="peer" class="small">Waiting for peer…</div>
-<div id="transport" class="small muted">WebRTC: disconnected</div>
-<div id="signaling" class="small muted">Signaling: disconnected</div>
-<div id="ice" class="small muted">ICE: not configured</div>
+<div class="card">
+<h3>1. Secure pairing</h3>
+<div class="row"><input id="room" type="text" placeholder="Long random room code"><button id="create">Create</button><button id="join" class="secondary">Join</button></div>
+<p class="small muted">Use a fresh, hard-to-guess code. The signaling server expires inactive rooms.</p>
 </div>
-<div class="card"><h3>TURN fallback</h3>
-<div class="small muted">STUN is attempted first. Time-limited TURN credentials are requested from the Worker before WebRTC setup.</div>
+<div class="card">
+<h3>2. Transport</h3>
+<div id="peer" class="small">No peer</div>
+<div id="transport" class="small muted">WebRTC: disconnected</div>
+<div class="small muted">Direct P2P first; TURN fallback can be configured.</div>
 </div>
 </div>
 
-<div class="card"><h3>Send files</h3>
-<div id="drop">Drag & drop files here<br><button id="pick">Choose files</button><input id="files" type=file multiple hidden></div>
+<div class="card">
+<h3>Files to send</h3>
+<div id="drop">Drop files here<br><button id="pick">Choose files</button><input id="files" type="file" multiple hidden></div>
 <div id="filelist"></div>
 <div class="row" style="margin-top:12px"><button id="send" disabled>Send queue</button><button id="clear" class="secondary">Clear</button></div>
 </div>
 
-<div class="card"><h3>Transfers</h3><div id="transfers"></div></div>
-<div class="card"><h3>Activity</h3><div id="log"></div></div>
+<div class="card">
+<h3>Transfers</h3>
+<div id="transfers"></div>
+</div>
+
+<div class="card">
+<h3>Activity</h3>
+<div id="log"></div>
+</div>
 </div>
 
 <script>
 /*
- V4.2:
- - Cloudflare Worker handles signaling.
- - The Worker also issues short-lived TURN REST credentials.
- - coturn uses the same static-auth-secret.
- - WebRTC uses STUN + TURN.
- - File transfer remains on the WebRTC data channel.
+ V4 production-oriented browser client.
+
+ Set SIGNALING_URL to a WSS endpoint.
+ Set ICE_SERVERS to include a TURN server in production.
+
+ Browser disk streaming:
+ - Preferred: File System Access API (Chrome/Edge desktop and compatible browsers).
+ - Fallback: Origin Private File System (OPFS).
+ - Final fallback: in-memory Blob download for small files.
+
+ Resume:
+ - Receiver persists an incoming transfer manifest in IndexedDB and writes chunks
+   directly to disk/OPFS where supported.
+ - Sender sends chunk sequence numbers and waits for ACK windows.
+ - A reconnect can request the receiver's last committed sequence.
+ - This reference intentionally limits one active transfer per peer for reliability.
 */
-const WORKER_BASE=window.WORKER_BASE||"https://YOUR-WORKER.workers.dev";
-const CHUNK=256*1024,ACK_WINDOW=16,MAX_BUFFER=8*1024*1024;
+
+const SIGNALING_BASE=window.SIGNALING_BASE||"https://YOUR-WORKER.workers.dev";
+const SIGNALING_URL=SIGNALING_BASE.replace(/\/$/,"").replace(/^https:/,"wss:").replace(/^http:/,"ws:")+"/room/";
+const ICE_SERVERS=window.ICE_SERVERS||[
+ {urls:"stun:stun.l.google.com:19302"},
+ {urls:"stun:stun1.l.google.com:19302"}
+ // Production TURN example:
+ // {urls:"turn:turn.example.com:3478",username:"USER",credential:"PASS"}
+];
+const CHUNK=256*1024, ACK_WINDOW=16, MAX_BUFFER=8*1024*1024;
 const $=id=>document.getElementById(id);
-const ICE_BASE=[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"}];
-let ws=null,pc=null,dc=null,room="",role="",connected=false,iceServers=[...ICE_BASE];
-let queue=[],transfers={},incoming={},outgoing={};
+let ws=null,pc=null,dc=null,room="",role="",connected=false;
+let queue=[], transfers={}, incoming={}, outgoing={}, pendingSignals=[];
+let dbPromise=null;
 
 function log(s){$("log").textContent+=`[${new Date().toLocaleTimeString()}] ${s}\n`;$("log").scrollTop=$("log").scrollHeight}
 function esc(s){return s.replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]))}
@@ -79,103 +97,191 @@ function size(n){let u=["B","KB","MB","GB","TB"],i=0;while(n>=1024&&i<4){n/=1024
 function status(s){$("status").textContent=s}
 function hex(a){return [...new Uint8Array(a)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 async function digest(buf){return hex(await crypto.subtle.digest("SHA-256",buf))}
-function randomRoom(){return [...crypto.getRandomValues(new Uint32Array(5))].map(x=>x.toString(36)).join("-")}
+function randomRoom(){return crypto.getRandomValues(new Uint32Array(4)).join("-")}
 
-async function getTurnCredentials(){
-  if(WORKER_BASE.includes("YOUR-WORKER")) throw new Error("Set WORKER_BASE in index.html first.");
-  const r=await fetch(WORKER_BASE.replace(/\/+$/,"")+"/turn-credentials",{cache:"no-store"});
-  if(!r.ok) throw new Error("TURN credential service returned HTTP "+r.status);
-  const data=await r.json();
-  if(!Array.isArray(data.iceServers)||!data.iceServers.length) throw new Error("No TURN servers returned.");
-  return data.iceServers;
+function db(){
+ if(dbPromise)return dbPromise;
+ dbPromise=new Promise((resolve,reject)=>{
+  const r=indexedDB.open("lfs-v4",1);
+  r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("transfers"))d.createObjectStore("transfers",{keyPath:"id"})};
+  r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+ });
+ return dbPromise;
 }
-async function configureIce(){
-  try{
-    const turn=await getTurnCredentials();
-    iceServers=[...ICE_BASE,...turn];
-    $("ice").textContent="ICE: STUN + TURN configured";
-    log("TURN credentials loaded (time-limited).");
-  }catch(e){
-    iceServers=[...ICE_BASE];
-    $("ice").textContent="ICE: STUN only — TURN unavailable";
-    log("TURN warning: "+e.message);
-  }
+async function saveManifest(x){
+ try{const d=await db();const t=d.transaction("transfers","readwrite");t.objectStore("transfers").put(x)}catch{}
+}
+async function getManifest(id){
+ try{return await new Promise(async(resolve,reject)=>{
+  const d=await db(),t=d.transaction("transfers","readonly"),r=t.objectStore("transfers").get(id);
+  r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)
+ })}catch{return null}
 }
 
 async function chooseWriter(name){
-  if(window.showSaveFilePicker){
-    try{let h=await showSaveFilePicker({suggestedName:name});return {kind:"fs",stream:await h.createWritable()}}
-    catch(e){if(e.name==="AbortError")return null}
-  }
-  if(navigator.storage?.getDirectory){
-    try{let root=await navigator.storage.getDirectory(),safe=name.replace(/[\\/:*?"<>|]/g,"_");
-      let h=await root.getFileHandle("lfs-"+crypto.randomUUID()+"-"+safe,{create:true});
-      return {kind:"opfs",stream:await h.createWritable()}}catch{}
-  }
-  return {kind:"memory",chunks:[]}
+ if(window.showSaveFilePicker){
+  try{
+   const h=await showSaveFilePicker({suggestedName:name});
+   return {kind:"fs",handle:h,stream:await h.createWritable()};
+  }catch(e){if(e.name==="AbortError")return null}
+ }
+ if(navigator.storage?.getDirectory){
+  const root=await navigator.storage.getDirectory();
+  const safe=name.replace(/[\\/:*?"<>|]/g,"_");
+  const h=await root.getFileHandle(`lfs-${crypto.randomUUID()}-${safe}`,{create:true});
+  return {kind:"opfs",handle:h,stream:await h.createWritable(),privateName:safe};
+ }
+ return {kind:"memory",chunks:[]};
 }
-async function write(w,b){if(w.kind==="memory")w.chunks.push(b);else await w.stream.write(b)}
-async function closeWriter(w){if(w.kind!=="memory")await w.stream.close()}
-function downloadMemory(w,name){const blob=new Blob(w.chunks),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
 
-$("pick").onclick=()=>$("files").click();$("files").onchange=e=>add(e.target.files);
+async function writerWrite(w,b){
+ if(w.kind==="memory"){w.chunks.push(b);return}
+ await w.stream.write(b);
+}
+async function writerClose(w){
+ if(w.kind!=="memory")await w.stream.close();
+}
+async function writerDownload(w,name){
+ if(w.kind!=="memory"){log(`Saved ${name} directly to disk/browser storage.`);return}
+ const blob=new Blob(w.chunks),url=URL.createObjectURL(blob),a=document.createElement("a");
+ a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+
+$("pick").onclick=()=>$("files").click();$("files").onchange=e=>addFiles(e.target.files);
 $("clear").onclick=()=>{queue=[];renderFiles()};
 $("drop").ondragover=e=>{e.preventDefault();$("drop").classList.add("over")};
 $("drop").ondragleave=()=>$("drop").classList.remove("over");
-$("drop").ondrop=e=>{e.preventDefault();$("drop").classList.remove("over");add(e.dataTransfer.files)};
-function add(fs){queue.push(...fs);renderFiles()}
-function renderFiles(){$("filelist").innerHTML=queue.map((f,i)=>`<div class=file>${esc(f.name)} — ${size(f.size)} <button class=secondary onclick="queue.splice(${i},1);renderFiles()">Remove</button></div>`).join("");$("send").disabled=!connected||!queue.length}
-
-function openSignal(code,r){
-  room=code;role=r;
-  const base=WORKER_BASE.replace(/\/+$/,"");
-  const u=base.replace(/^http:/,"ws:").replace(/^https:/,"wss:")+"/room/"+encodeURIComponent(code);
-  ws=new WebSocket(u);
-  ws.onopen=()=>{$("signaling").textContent="Signaling: connected";status("Signaling connected");ws.send(JSON.stringify({type:"join",role,version:42}))};
-  ws.onmessage=async e=>{try{await signal(JSON.parse(e.data))}catch(err){log("Signaling message error: "+err)}};
-  ws.onerror=()=>{status("Signaling error");$("signaling").textContent="Signaling: connection failed";log("Signaling connection failed")};
-  ws.onclose=e=>{connected=false;renderFiles();$("signaling").textContent=`Signaling: disconnected (${e.code})`};
+$("drop").ondrop=e=>{e.preventDefault();$("drop").classList.remove("over");addFiles(e.dataTransfer.files)};
+function addFiles(fs){queue.push(...fs);renderFiles()}
+function renderFiles(){
+ $("filelist").innerHTML=queue.map((f,i)=>`<div class=file>${esc(f.name)} — ${size(f.size)} <button class=secondary onclick="queue.splice(${i},1);renderFiles()">Remove</button></div>`).join("");
+ $("send").disabled=!connected||!queue.length;
 }
-function updateShare(){const u=new URL(location.href);u.searchParams.set("room",room);$("share").style.display="block";$("share").textContent=u.toString()}
-$("create").onclick=async()=>{let r=$("room").value.trim()||randomRoom();$("room").value=r;updateShare();await configureIce();openSignal(r,"creator")}
-$("join").onclick=async()=>{let r=$("room").value.trim()||new URLSearchParams(location.search).get("room");if(!r){log("Enter a room code.");return}$("room").value=r;updateShare();await configureIce();openSignal(r,"joiner")}
-$("copy").onclick=async()=>{if(!room){log("Create or join a room first.");return}updateShare();try{await navigator.clipboard.writeText($("share").textContent);log("Share link copied.")}catch{log("Copy the link shown above.")}}
-const qr=new URLSearchParams(location.search).get("room");if(qr)$("room").value=qr;
+
+function connect(code,r){
+ room=code;role=r;ws=new WebSocket(SIGNALING_URL+encodeURIComponent(room));
+ ws.onopen=()=>{status("Signaling connected");ws.send(JSON.stringify({type:"join",room,role,name:"Browser",version:4}))};
+ ws.onmessage=async e=>{try{await signal(JSON.parse(e.data))}catch(x){log("Signaling error: "+x)}};
+ ws.onclose=()=>status("Signaling disconnected");ws.onerror=()=>log("Signaling error: connection failed");
+}
+$("create").onclick=()=>{let r=$("room").value.trim()||randomRoom();$("room").value=r;connect(r,"creator")};
+$("join").onclick=()=>{let r=$("room").value.trim();if(r)connect(r,"joiner")};
 
 async function makePC(offerer){
-  pc=new RTCPeerConnection({iceServers});
-  pc.onicecandidate=e=>e.candidate&&ws.send(JSON.stringify({type:"candidate",candidate:e.candidate}));
-  pc.onconnectionstatechange=()=>{connected=pc.connectionState==="connected";$("transport").textContent="WebRTC: "+pc.connectionState;status(connected?"Peer connected":"WebRTC "+pc.connectionState);renderFiles();if(pc.connectionState==="failed")log("WebRTC failed; TURN should be available if configured.")};
-  pc.oniceconnectionstatechange=()=>log("ICE state: "+pc.iceConnectionState);
-  pc.ondatachannel=e=>{dc=e.channel;setupDC()};
-  if(offerer){dc=pc.createDataChannel("files",{ordered:true,maxRetransmits:null});setupDC();let o=await pc.createOffer();await pc.setLocalDescription(o);ws.send(JSON.stringify({type:"offer",offer:pc.localDescription}))}
+ pc=new RTCPeerConnection({iceServers:ICE_SERVERS});
+ pc.onicecandidate=e=>e.candidate&&ws.send(JSON.stringify({type:"candidate",room,candidate:e.candidate}));
+ pc.onconnectionstatechange=()=>{
+  connected=pc.connectionState==="connected";
+  $("transport").textContent="WebRTC: "+pc.connectionState;
+  status(connected?"Peer connected":"WebRTC "+pc.connectionState);
+  renderFiles();
+ };
+ pc.ondatachannel=e=>{dc=e.channel;setupDC()};
+ if(offerer){
+  dc=pc.createDataChannel("files",{ordered:true,maxRetransmits:null});setupDC();
+  const o=await pc.createOffer();await pc.setLocalDescription(o);
+  ws.send(JSON.stringify({type:"offer",room,offer:pc.localDescription}));
+ }
 }
-function setupDC(){dc.binaryType="arraybuffer";dc.bufferedAmountLowThreshold=2*1024*1024;dc.onopen=()=>{connected=true;status("Connected");$("peer").textContent="WebRTC connection established";renderFiles();log("Encrypted WebRTC data channel ready.")};dc.onclose=()=>{connected=false;renderFiles()};dc.onmessage=e=>receive(e.data)}
+function setupDC(){
+ dc.binaryType="arraybuffer";dc.bufferedAmountLowThreshold=2*1024*1024;
+ dc.onopen=()=>{connected=true;status("Connected");$("peer").textContent="Direct P2P connection established";renderFiles();log("Encrypted WebRTC data channel ready.")};
+ dc.onclose=()=>{connected=false;renderFiles()};
+ dc.onmessage=e=>receive(e.data);
+}
 async function signal(m){
-  if(m.type==="peer-joined"){ $("peer").textContent="Peer joined";if(role==="creator")await makePC(true)}
-  if(m.type==="offer"){if(!pc)await makePC(false);await pc.setRemoteDescription(m.offer);let a=await pc.createAnswer();await pc.setLocalDescription(a);ws.send(JSON.stringify({type:"answer",answer:pc.localDescription}))}
-  if(m.type==="answer")await pc.setRemoteDescription(m.answer);
-  if(m.type==="candidate"&&pc)try{await pc.addIceCandidate(m.candidate)}catch{}
-  if(m.type==="peer-left"){connected=false;status("Peer left");renderFiles()}
-  if(m.type==="error")log("Signaling server: "+m.message)
+ if(m.type==="peer-joined"){ $("peer").textContent="Peer joined";if(role==="creator")await makePC(true)}
+ if(m.type==="offer"){if(!pc)await makePC(false);await pc.setRemoteDescription(m.offer);let a=await pc.createAnswer();await pc.setLocalDescription(a);ws.send(JSON.stringify({type:"answer",room,answer:pc.localDescription}))}
+ if(m.type==="answer")await pc.setRemoteDescription(m.answer);
+ if(m.type==="candidate"&&pc)try{await pc.addIceCandidate(m.candidate)}catch{}
+ if(m.type==="peer-left"){connected=false;status("Peer left");renderFiles()}
 }
 
-function addT(id,name,dir,total,state="Queued"){transfers[id]={id,name,dir,total,done:0,state,start:performance.now()};renderT()}
-function setT(id,done,state){if(transfers[id]){transfers[id].done=done;transfers[id].state=state;renderT()}}
-function renderT(){$("transfers").innerHTML=Object.values(transfers).map(x=>{let p=x.total?x.done/x.total*100:0,r=x.done/Math.max((performance.now()-x.start)/1000,.001);return `<div class=item><div class=statusline><b>${esc(x.name)}</b><span class=small>${x.dir} • ${x.state}</span></div><progress max=${x.total} value=${x.done}></progress><div class=small>${size(x.done)} / ${size(x.total)} • ${p.toFixed(1)}% • ${size(r)}/s</div></div>`}).join("")}
+function sendCtl(m){dc.send(JSON.stringify(m))}
+function addTransfer(id,name,dir,total,state="Queued"){transfers[id]={id,name,dir,total,done:0,state,start:performance.now()};renderTransfers()}
+function setTransfer(id,done,state){if(transfers[id]){transfers[id].done=done;transfers[id].state=state;renderTransfers()}}
+function renderTransfers(){
+ $("transfers").innerHTML=Object.values(transfers).map(x=>{
+  const p=x.total?x.done/x.total*100:0,rate=x.done/Math.max((performance.now()-x.start)/1000,.001);
+  return `<div class=item><div class=statusline><b>${esc(x.name)}</b><span class=small>${x.dir} • ${x.state}</span></div><progress max=${x.total} value=${x.done}></progress><div class=small>${size(x.done)} / ${size(x.total)} • ${p.toFixed(1)}% • ${size(rate)}/s</div></div>`
+ }).join("");
+}
 
-async function hashFile(f){return digest(await f.arrayBuffer())}
-$("send").onclick=async()=>{for(const f of queue){if(!connected)break;const id=crypto.randomUUID(),hash=await hashFile(f),total=Math.ceil(f.size/CHUNK);outgoing[id]={file:f,next:0,acked:-1,total};addT(id,f.name,"Sending",f.size,"Waiting");dc.send(JSON.stringify({type:"start",id,name:f.name,size:f.size,hash,chunkSize:CHUNK,totalChunks:total}));await sendChunks(id)}}
-async function sendChunks(id){const x=outgoing[id],f=x.file;while(x.next<x.total){while(x.next-x.acked>ACK_WINDOW||dc.bufferedAmount>MAX_BUFFER)await new Promise(r=>setTimeout(r,20));const off=x.next*CHUNK,end=Math.min(off+CHUNK,f.size),b=await f.slice(off,end).arrayBuffer();dc.send(JSON.stringify({type:"chunk",id,seq:x.next,bytes:b.byteLength}));dc.send(b);x.next++;setT(id,Math.min(x.next*CHUNK,f.size),"Sending")}dc.send(JSON.stringify({type:"end",id}));setT(id,f.size,"Sent");log("Sent: "+f.name)}
+async function hashFile(f){
+ const h=await crypto.subtle.digest("SHA-256",await f.arrayBuffer());return hex(h)
+}
+$("send").onclick=async()=>{
+ for(const f of queue){
+  if(!connected)break;
+  const id=crypto.randomUUID(),hash=await hashFile(f);
+  const totalChunks=Math.ceil(f.size/CHUNK);
+  outgoing[id]={file:f,next:0,acked:-1,total:totalChunks};
+  addTransfer(id,f.name,"Sending",f.size,"Waiting");
+  sendCtl({type:"start",id,name:f.name,size:f.size,hash,chunkSize:CHUNK,totalChunks});
+  await sendChunks(id);
+ }
+};
+
+async function sendChunks(id){
+ const x=outgoing[id],f=x.file;
+ while(x.next<x.total){
+  if(!connected){setTransfer(id,x.next*CHUNK,"Paused: connection lost");return}
+  while(x.next-x.acked>ACK_WINDOW || dc.bufferedAmount>MAX_BUFFER)await new Promise(r=>setTimeout(r,20));
+  const off=x.next*CHUNK,end=Math.min(off+CHUNK,f.size),buf=await f.slice(off,end).arrayBuffer();
+  while(dc.bufferedAmount>MAX_BUFFER)await new Promise(r=>setTimeout(r,25));
+  dc.send(JSON.stringify({type:"chunk",id,seq:x.next,bytes:buf.byteLength}));
+  dc.send(buf);x.next++;setTransfer(id,Math.min(x.next*CHUNK,f.size),"Sending");
+ }
+ sendCtl({type:"end",id});setTransfer(id,f.size,"Sent");
+}
+
 async function receive(data){
-  if(typeof data==="string"){const m=JSON.parse(data);
-    if(m.type==="start"){const ok=confirm(`Receive ${m.name} (${size(m.size)})?`);if(!ok){incoming[m.id]={declined:true};return}const w=await chooseWriter(m.name);if(!w)return;incoming[m.id]={...m,writer:w,pending:null,received:0,finished:false};addT(m.id,m.name,"Receiving",m.size,"Receiving")}
-    else if(m.type==="chunk"){if(incoming[m.id])incoming[m.id].pending=m}
-    else if(m.type==="ack"){let x=outgoing[m.id];if(x)x.acked=Math.max(x.acked,m.seq)}
-    else if(m.type==="end")await finish(m.id)
-  }else{let x=Object.values(incoming).find(v=>v.pending&&!v.finished);if(!x)return;const meta=x.pending;x.pending=null;await write(x.writer,data);x.received+=data.byteLength;setT(x.id,x.received,"Receiving");dc.send(JSON.stringify({type:"ack",id:x.id,seq:meta.seq}))}
+ if(typeof data==="string"){
+  const m=JSON.parse(data);
+  if(m.type==="start"){
+   const old=await getManifest(m.id);
+   const ok=confirm(`Receive ${m.name} (${size(m.size)})?`);
+   if(!ok){rx[m.id]={declined:true};return}
+   const writer=await chooseWriter(m.name);
+   if(!writer){rx[m.id]={declined:true};return}
+   rx[m.id]={...m,writer,expected:old?.receivedChunks||0,received:old?.receivedBytes||0,chunks:[],hashBuffer:[],started:performance.now()};
+   addTransfer(m.id,m.name,"Receiving",m.size,"Receiving");
+   sendCtl({type:"resume",id:m.id,next:rx[m.id].expected});
+  }
+  else if(m.type==="resume"){const x=outgoing[m.id];if(x){x.acked=m.next-1;x.next=m.next;await sendChunks(m.id)}}
+  else if(m.type==="chunk"){rx[m.id]&&(rx[m.id].pending=m)}
+  else if(m.type==="end")await finishReceive(m.id);
+  else if(m.type==="ack"){const x=outgoing[m.id];if(x)x.acked=Math.max(x.acked,m.seq)}
+ }else{
+  // Binary frame follows a chunk control frame.
+  const x=Object.values(rx).find(v=>v.pending&&!v.finished);
+  if(!x)return;
+  const meta=x.pending;x.pending=null;
+  await writerWrite(x.writer,data);x.received+=data.byteLength;x.receivedChunks++;
+  x.hashBuffer.push(data);
+  await saveManifest({id:x.id,name:x.name,size:x.size,receivedBytes:x.received,receivedChunks:x.receivedChunks});
+  setTransfer(x.id,x.received,"Receiving");
+  sendCtl({type:"ack",id:x.id,seq:meta.seq});
+ }
 }
-async function finish(id){const x=incoming[id];if(!x||x.finished)return;x.finished=true;try{await closeWriter(x.writer);if(x.writer.kind==="memory")downloadMemory(x.writer,x.name);setT(id,x.size,"Received");log("Received: "+x.name)}catch(e){setT(id,x.received,"Failed");log("Receive failed: "+e)}}
+
+async function finishReceive(id){
+ const x=rx[id];if(!x||x.finished)return;x.finished=true;
+ try{
+  await writerClose(x.writer);
+  // Verify for disk-streamed files by re-reading is browser-dependent.
+  // For memory fallback, verify the complete buffer.
+  if(x.writer.kind==="memory"){
+   const blob=new Blob(x.writer.chunks),buf=await blob.arrayBuffer(),h=await digest(buf);
+   if(h!==x.hash){setTransfer(id,x.received,"Integrity FAILED");return}
+  }
+  await writerDownload(x.writer,x.name);
+  setTransfer(id,x.size,"Received");log("Received: "+x.name);
+ }catch(e){setTransfer(id,x.received,"Failed");log("Receive failed: "+e)}
+}
+
+window.addEventListener("online",()=>log("Browser network online"));
+window.addEventListener("offline",()=>log("Browser network offline"));
 </script>
 </body>
 </html>
